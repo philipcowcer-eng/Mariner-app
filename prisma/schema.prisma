@@ -1,0 +1,144 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL") // For migrations (bypasses connection pooler)
+}
+
+// NextAuth.js required models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  password      String?   // Hashed password for credentials auth
+  phone         String?
+  bio           String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // NextAuth relations
+  accounts Account[]
+  sessions Session[]
+
+  // App relations
+  goals Goal[]
+  tasks Task[]
+  plans Plan[]
+  notificationPreference NotificationPreference?
+}
+
+model Goal {
+  id          String   @id @default(cuid())
+  title       String
+  type        String   // Day, Week, Month, Year
+  startDate   DateTime?
+  targetDate  DateTime?
+  description String?
+  progress    Int      @default(0) // 0-100
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  linkedTasks Task[]
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  title       String
+  type        String   // Personal, Aspirational, Work
+  status      String   @default("pending") // pending, done, rescheduled, dropped
+  deadline    DateTime?
+  startTime   DateTime?
+  description String?
+  helpfulLinks String? // JSON array stored as string
+  priority    String   @default("medium") // low, medium, high, critical
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  goalId String?
+  goal   Goal?  @relation(fields: [goalId], references: [id], onDelete: SetNull)
+
+  // Self-referential for dependencies
+  dependsOn   Task[] @relation("TaskDependencies")
+  dependedBy  Task[] @relation("TaskDependencies")
+}
+
+model Plan {
+  id        String   @id @default(cuid())
+  type      String   // daily, weekly
+  date      DateTime
+  content   String   // JSON blob with the generated plan
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model NotificationPreference {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Email notifications
+  emailEnabled    Boolean  @default(true)
+  dailyEmailTime  String   @default("07:00") // HH:MM format
+  
+  // SMS notifications  
+  smsEnabled      Boolean  @default(false)
+  
+  // What to notify about
+  dailySummary    Boolean  @default(true)
+  deadlineReminders Boolean @default(true)
+  weeklySummary   Boolean  @default(false)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
